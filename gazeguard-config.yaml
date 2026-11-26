@@ -20,11 +20,13 @@ cameras:
 # ── Webcam Configuration ────────────────────────────────────────────────────
 webcam:
   device_id: 0          # 0 = default/built-in webcam, 1 = external
-  fps: 15               # Capture FPS (higher = smoother but more CPU)
-  width: 1280           # Resolution (1280x720 = HD, good for detection)
-  height: 720
+  fps: 10               # Capture FPS (10 is enough for motion + inference)
+  width: 800            # Resolution (downscaled to process_width anyway)
+  height: 450           # 16:9 at 800px
   process_width: 768    # Frames are downscaled to this width after capture: the model takes images of
                         # at most 768px, so this saves RAM (rolling buffer) and CPU (motion)
+  continuous_mode: false # true = run inference non-stop (toggle from dashboard too)
+  continuous_interval: 2 # seconds to wait between continuous inferences (after clip collection)
 
 # ── Motion Detection (MOG2 Background Subtraction) ──────────────────────────
 motion:

@@ -102,6 +102,12 @@ class WebcamPipeline:
         alerts_cfg = self.config_obj.get_alerts_config()
         self.alert_manager = AlertManager(alerts_cfg)
 
+        # Continuous mode: runs inference non-stop without waiting for motion
+        self.continuous_mode = webcam_cfg.get("continuous_mode", False)
+        # Interval between continuous inferences (seconds). The minimum gap is
+        # the time it takes to collect a clip; this adds extra breathing room.
+        self.continuous_interval = webcam_cfg.get("continuous_interval", 2.0)
+
         # State
         self.running = False
         self.cap: Optional[cv2.VideoCapture] = None
@@ -109,6 +115,9 @@ class WebcamPipeline:
         self.frames_since_open = 0
         self.inference_thread: Optional[threading.Thread] = None
         self._pending_inference = False  # Lock to prevent concurrent inferences
+        self._last_continuous_trigger: float = 0.0
+        self._last_dashboard_poll: float = 0.0
+        self._dashboard_poll_interval: float = 1.0  # poll dashboard every 1s
 
         # Stats
         self.events_processed = 0
@@ -116,6 +125,8 @@ class WebcamPipeline:
         self.start_time = time.time()
 
         self.logger.info("WebcamPipeline initialized ✅")
+        if self.continuous_mode:
+            self.logger.info("🔄 Continuous analysis mode ENABLED — inference runs non-stop")
 
     def _init_camera(self) -> bool:
         """Initialize OpenCV video capture for webcam."""
@@ -191,6 +202,41 @@ class WebcamPipeline:
             return frame
         new_h = int(h * self.process_width / w)
         return cv2.resize(frame, (self.process_width, new_h), interpolation=cv2.INTER_AREA)
+
+    def _check_dashboard_trigger(self) -> bool:
+        """Poll the dashboard for a manual 'Analyze Now' request or continuous mode toggle."""
+        now = time.time()
+        if (now - self._last_dashboard_poll) < self._dashboard_poll_interval:
+            return False
+        self._last_dashboard_poll = now
+
+        try:
+            # Check manual trigger
+            resp = requests.get(
+                f"{self.dashboard_url}/api/analyze-now",
+                timeout=1,
+            )
+            if resp.status_code == 200 and resp.json().get("triggered"):
+                self.logger.info("🎯 Manual analysis trigger received from dashboard")
+                return True
+
+            # Check continuous mode toggle
+            resp2 = requests.get(
+                f"{self.dashboard_url}/api/continuous-mode",
+                timeout=1,
+            )
+            if resp2.status_code == 200:
+                new_mode = resp2.json().get("enabled", False)
+                if new_mode != self.continuous_mode:
+                    self.continuous_mode = new_mode
+                    self.logger.info(
+                        f"{'🔄' if new_mode else '⏸️'} Continuous mode "
+                        f"{'ENABLED' if new_mode else 'DISABLED'} (via dashboard)"
+                    )
+        except Exception:
+            pass  # Dashboard unreachable — non-critical
+
+        return False
 
     def _run_inference_async(self, frames, event_id: str):
         """
@@ -293,6 +339,8 @@ class WebcamPipeline:
 
         self.logger.info("👁️  Monitoring started. Press Ctrl+C to stop.")
         self.logger.info(f"📋 Config: cooldown={self.cooldown}s, device={self.device_id}")
+        if self.continuous_mode:
+            self.logger.info("🔄 Continuous analysis mode is ON")
 
         pending_event_id: Optional[str] = None  # motion seen, still collecting post-event frames
 
@@ -339,13 +387,38 @@ class WebcamPipeline:
                     # don't let that start the cooldown and delay the first real event
                     self.motion_detector.last_trigger_time = 0.0
 
-                # Motion starts an event; wait for the post-event frames so the model sees what
-                # happened next, not only the (mostly empty) seconds before the trigger
-                if (motion_detected and pending_event_id is None and not self._pending_inference
-                        and self.frame_buffer.is_warmed_up):
+                # ── Check for manual "Analyze Now" trigger from dashboard ────
+                manual_trigger = self._check_dashboard_trigger()
+
+                # ── Continuous mode: trigger inference as soon as the last one finishes ──
+                continuous_trigger = False
+                if (self.continuous_mode
+                        and not self._pending_inference
+                        and pending_event_id is None
+                        and self.frame_buffer.is_warmed_up
+                        and (now - self._last_continuous_trigger) >= self.continuous_interval):
+                    continuous_trigger = True
+
+                # Decide whether to start a new event
+                should_trigger = (
+                    (motion_detected or manual_trigger or continuous_trigger)
+                    and pending_event_id is None
+                    and not self._pending_inference
+                    and self.frame_buffer.is_warmed_up
+                )
+
+                if should_trigger:
                     pending_event_id = f"webcam_{uuid.uuid4().hex[:8]}"
-                    self.logger.info(f"🎯 Motion trigger → capturing aftermath [{pending_event_id}]")
+                    trigger_reason = (
+                        "manual request" if manual_trigger
+                        else "continuous mode" if continuous_trigger
+                        else "motion"
+                    )
+                    self.logger.info(
+                        f"🎯 Trigger ({trigger_reason}) → capturing aftermath [{pending_event_id}]"
+                    )
                     self.frame_buffer.trigger()
+                    self._last_continuous_trigger = now
 
                 if clip_ready and pending_event_id is not None:
                     clip_frames = self.frame_buffer.get_clip_frames(num_frames=10)

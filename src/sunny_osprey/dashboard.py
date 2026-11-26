@@ -65,6 +65,12 @@ stats = {
     "last_event_time": None,
 }
 
+# Manual trigger flag: when True the webcam pipeline should run inference immediately
+_analyze_now_requested = False
+
+# Continuous mode flag: when True the webcam pipeline runs inference non-stop
+_continuous_mode = False
+
 # Events storage directory
 EVENTS_STORE = os.getenv("EVENTS_STORE_PATH", "/app/events_store")
 os.makedirs(EVENTS_STORE, exist_ok=True)
@@ -285,6 +291,44 @@ async def get_latest_frame():
     return {"frame": latest_frame}
 
 
+# ── Manual Trigger & Continuous Mode ─────────────────────────────────────────
+
+@app.post("/api/analyze-now")
+async def trigger_analyze_now():
+    """Set the manual analysis trigger flag (checked by the webcam pipeline each loop)."""
+    global _analyze_now_requested
+    _analyze_now_requested = True
+    logger.info("🎯 Manual analysis requested from dashboard")
+    await broadcast_to_websockets({"type": "analyze_now_ack"})
+    return {"status": "ok", "message": "Analysis triggered"}
+
+
+@app.get("/api/analyze-now")
+async def get_analyze_now():
+    """Polled by the webcam pipeline — returns and clears the trigger flag."""
+    global _analyze_now_requested
+    triggered = _analyze_now_requested
+    if triggered:
+        _analyze_now_requested = False
+    return {"triggered": triggered}
+
+
+@app.post("/api/continuous-mode")
+async def set_continuous_mode(enabled: bool = True):
+    """Toggle continuous analysis mode on/off."""
+    global _continuous_mode
+    _continuous_mode = enabled
+    logger.info(f"{'🔄' if enabled else '⏸️'} Continuous mode {'enabled' if enabled else 'disabled'}")
+    await broadcast_to_websockets({"type": "continuous_mode", "enabled": enabled})
+    return {"status": "ok", "continuous_mode": enabled}
+
+
+@app.get("/api/continuous-mode")
+async def get_continuous_mode():
+    """Polled by the webcam pipeline — returns continuous mode state."""
+    return {"enabled": _continuous_mode}
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     """WebSocket endpoint for real-time dashboard updates."""
@@ -351,10 +395,10 @@ async def clear_events():
 
 
 # Camera publish page with the settings the pipeline needs: H.264 (browsers default to AV1, which
-# OpenCV here cannot decode), 720p at 15 fps, no microphone. Same link as scripts/start.ps1.
+# OpenCV here cannot decode), 800x450 at 10 fps, no microphone. Same link as scripts/start.ps1.
 CAMERA_PUBLISH_URL = (
-    "http://localhost:8889/webcam/publish?video-codec=h264%2F90000&video-width=1280"
-    "&video-height=720&video-framerate=15&video-bitrate=2500&audio-device=none"
+    "http://localhost:8889/webcam/publish?video-codec=h264%2F90000&video-width=800"
+    "&video-height=450&video-framerate=10&video-bitrate=1000&audio-device=none"
 )
 
 

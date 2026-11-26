@@ -11,8 +11,8 @@ $ProjectDir = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectDir
 $Compose = @("compose", "-f", "docker-compose.webcam.yaml")
 
-# Camera publish page: H.264 (the pipeline cannot decode the browser's default AV1), 720p@15fps, no microphone
-$PublishUrl = "http://localhost:8889/webcam/publish?video-codec=h264%2F90000&video-width=1280&video-height=720&video-framerate=15&video-bitrate=2500&audio-device=none"
+# Camera publish page: H.264 (the pipeline cannot decode the browser's default AV1), 800x450@10fps, no microphone
+$PublishUrl = "http://localhost:8889/webcam/publish?video-codec=h264%2F90000&video-width=800&video-height=450&video-framerate=10&video-bitrate=1000&audio-device=none"
 $DashboardUrl = "http://localhost:8080"
 $Topic = (Select-String -Path "gazeguard-config.yaml" -Pattern '^\s+topic:\s*(\S+)' | Select-Object -First 1).Matches.Groups[1].Value
 $AlertsUrl = "http://localhost:8090/$Topic"

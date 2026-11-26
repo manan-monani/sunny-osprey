@@ -10,6 +10,7 @@ const state = {
   maxReconnectAttempts: 20,
   reconnectDelay: 2000,
   connected: false,
+  continuousMode: false,
 };
 
 // ── DOM References ────────────────────────────────────────────────────────────
@@ -125,6 +126,17 @@ function handleMessage(msg) {
       renderAllEvents();
       if (msg.stats) updateStats(msg.stats);
       showToast('🗑️ History cleared — fresh session', 'ok');
+      break;
+
+    case 'analyze_now_ack':
+      showToast('🧠 Analysis triggered — waiting for result...', 'info');
+      break;
+
+    case 'continuous_mode':
+      state.continuousMode = msg.enabled;
+      updateContinuousModeUI();
+      showToast(msg.enabled ? '🔄 Continuous analysis started' : '⏸️ Continuous analysis stopped',
+                msg.enabled ? 'info' : 'ok');
       break;
 
     case 'ping':
@@ -503,6 +515,74 @@ window.clearHistory = async function() {
   }
 };
 
+// ── Analyze Now & Continuous Mode ─────────────────────────────────────────
+
+async function triggerAnalyzeNow() {
+  const btn = document.getElementById('btnAnalyzeNow');
+  btn.disabled = true;
+  btn.classList.add('btn-loading');
+
+  try {
+    const res = await fetch('/api/analyze-now', { method: 'POST' });
+    if (res.ok) {
+      showToast('🧠 Analysis triggered!', 'info');
+    } else {
+      showToast('❌ Failed to trigger analysis', 'alert');
+    }
+  } catch (err) {
+    showToast('❌ ' + err.message, 'alert');
+  } finally {
+    // Re-enable after a short delay to prevent spam
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.classList.remove('btn-loading');
+    }, 2000);
+  }
+}
+
+async function toggleContinuousMode() {
+  const newMode = !state.continuousMode;
+  const btn = document.getElementById('btnContinuousMode');
+  btn.disabled = true;
+
+  try {
+    const res = await fetch(`/api/continuous-mode?enabled=${newMode}`, { method: 'POST' });
+    if (res.ok) {
+      state.continuousMode = newMode;
+      updateContinuousModeUI();
+    } else {
+      showToast('❌ Failed to toggle continuous mode', 'alert');
+    }
+  } catch (err) {
+    showToast('❌ ' + err.message, 'alert');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function updateContinuousModeUI() {
+  const btn = document.getElementById('btnContinuousMode');
+  const icon = document.getElementById('continuousIcon');
+  const label = document.getElementById('continuousLabel');
+  const status = document.getElementById('continuousStatus');
+
+  if (state.continuousMode) {
+    btn.classList.add('active');
+    icon.textContent = '⏸️';
+    label.textContent = 'Stop Continuous';
+    status.classList.remove('hidden');
+  } else {
+    btn.classList.remove('active');
+    icon.textContent = '▶️';
+    label.textContent = 'Start Continuous';
+    status.classList.add('hidden');
+  }
+}
+
+// Make functions globally accessible
+window.triggerAnalyzeNow = triggerAnalyzeNow;
+window.toggleContinuousMode = toggleContinuousMode;
+
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 // Header buttons: camera publish page (H.264 link) and the private alert topic, from the backend config
@@ -523,4 +603,13 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(updateClock, 1000);
   connectWebSocket();
   loadLinks();
+
+  // Check initial continuous mode state
+  fetch('/api/continuous-mode')
+    .then(r => r.json())
+    .then(data => {
+      state.continuousMode = data.enabled;
+      updateContinuousModeUI();
+    })
+    .catch(() => {});
 });

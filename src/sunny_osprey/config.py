@@ -99,9 +99,12 @@ class SunnyOspreyConfig:
             # ── Webcam (laptop camera) settings ────────────────────────────
             'webcam': {
                 'device_id': 0,
-                'fps': 15,
-                'width': 1280,
-                'height': 720,
+                'fps': 10,
+                'width': 800,
+                'height': 450,
+                'process_width': 768,
+                'continuous_mode': False,
+                'continuous_interval': 2,
             },
             # ── Motion detection (MOG2 pre-filter) ─────────────────────────
             'motion': {

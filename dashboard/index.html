@@ -78,6 +78,26 @@
         </div>
       </div>
 
+      <!-- Analysis Controls -->
+      <div class="panel controls-panel">
+        <div class="panel-header">
+          <h2 class="panel-title"><span class="panel-icon">🎮</span> Analysis Controls</h2>
+        </div>
+        <div class="controls-container">
+          <button id="btnAnalyzeNow" class="btn-control btn-analyze-now" onclick="triggerAnalyzeNow()">
+            <span class="btn-icon">🧠</span> Analyze Now
+          </button>
+          <button id="btnContinuousMode" class="btn-control btn-continuous" onclick="toggleContinuousMode()">
+            <span class="btn-icon" id="continuousIcon">▶️</span>
+            <span id="continuousLabel">Start Continuous</span>
+          </button>
+          <div class="continuous-status hidden" id="continuousStatus">
+            <span class="continuous-pulse"></span>
+            <span id="continuousStatusText">Continuous analysis active</span>
+          </div>
+        </div>
+      </div>
+
       <!-- Stats Grid -->
       <div class="stats-grid">
         <div class="stat-card">
