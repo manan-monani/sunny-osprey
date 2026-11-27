@@ -82,12 +82,16 @@ services:
       # more RAM). A 256 MiB margin puts all layers on the 4 GB GPU: ~5.7 s -> ~3.9 s per event.
       - --fit-target
       - "256"
-      # Gemma 4 only (Gemma 3n uses a fixed 256 tokens per image): the default budget (~280) leaves
-      # each frame of the 3x3 montage too small to judge; 1120 measured best (3/7 -> 4/7).
+      # Quantized KV cache keeps VRAM usage safely inside 4 GB on RTX 2050
+      - -ctk
+      - q8_0
+      - -ctv
+      - q8_0
+      # Gemma 4 only: 560 tokens for a 2x2 (4-frame) montage gives fast vision encoding (~2x faster than 1120)
       - --image-min-tokens
-      - "1120"
+      - "560"
       - --image-max-tokens
-      - "1120"
+      - "560"
     depends_on:
       model-sync:
         condition: service_completed_successfully

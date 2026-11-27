@@ -26,7 +26,7 @@ webcam:
   process_width: 768    # Frames are downscaled to this width after capture: the model takes images of
                         # at most 768px, so this saves RAM (rolling buffer) and CPU (motion)
   continuous_mode: false # true = run inference non-stop (toggle from dashboard too)
-  continuous_interval: 2 # seconds to wait between continuous inferences (after clip collection)
+  continuous_interval: 1 # seconds to wait between continuous inferences (after clip collection)
 
 # ── Motion Detection (MOG2 Background Subtraction) ──────────────────────────
 motion:
@@ -48,18 +48,17 @@ motion:
 ollama:
   host: http://localhost:8081    # llama.cpp server as exposed on this laptop
   api: openai                    # "openai" (llama.cpp) or "ollama"
-  model: gemma-3n-E2B-it
+  model: gemma-4-E2B-it
   timeout: 120                   # Max seconds to wait for inference response
-  frame_mode: separate           # "separate" (Gemma 3n: 7/7 on test clips, ~7 s) or "montage" (6/7, ~4 s;
-                                 # use montage for single-image models such as llava-phi3)
-  num_frames: 4                  # frames per event in separate mode (4, 6 and 10 all scored 7/7)
+  frame_mode: montage            # "montage" (single 2x2 grid image, fastest ~2-3.5s) or "separate" (4 images, slower)
+  num_frames: 4                  # 4 frames -> 2x2 montage grid
 
 # ── LLM Configuration ───────────────────────────────────────────────────────
 llm:
   backend: ollama               # "ollama" = HTTP model server (above), "huggingface" = in-process (needs 9GB+)
   prompt_file: prompt.txt
-  model_name: gemma-3n-E2B-it
-  max_new_tokens: 300
+  model_name: gemma-4-E2B-it
+  max_new_tokens: 150
   load_in_4bit: false
 
 # ── Dashboard ────────────────────────────────────────────────────────────────

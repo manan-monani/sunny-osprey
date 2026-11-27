@@ -93,6 +93,8 @@ class WebcamPipeline:
         )
 
         llm_config = self.config_obj.get_llm_config()
+        ollama_config = self.config_obj.get_ollama_config()
+        self.num_frames = int(ollama_config.get("num_frames", 4))
         prompt_file = llm_config.get("prompt_file", "prompt.txt")
         self.inference_engine = OllamaInferenceEngine(
             prompt_file=prompt_file,
@@ -421,7 +423,7 @@ class WebcamPipeline:
                     self._last_continuous_trigger = now
 
                 if clip_ready and pending_event_id is not None:
-                    clip_frames = self.frame_buffer.get_clip_frames(num_frames=10)
+                    clip_frames = self.frame_buffer.get_clip_frames(num_frames=self.num_frames)
                     self.logger.info(f"🧠 Clip ready ({len(clip_frames)} frames) → inference [{pending_event_id}]")
                     self._pending_inference = True
                     self.inference_thread = threading.Thread(
